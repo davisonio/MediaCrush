@@ -14,7 +14,7 @@ class Share(object):
     def __call__(self, method, h):
         original = _still_image(h)
         if original:
-            arg = original if method is not "link" else h
+            arg = original if method != "link" else h
             method += "_still"
         else:
             arg = h

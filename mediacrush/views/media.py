@@ -1,5 +1,4 @@
-from flask.ext.classy import FlaskView, route
-from flaskext.bcrypt import check_password_hash
+from werkzeug.security import check_password_hash
 from flask import send_file, render_template, abort, request, Response, g, redirect, current_app
 
 import os
@@ -7,6 +6,7 @@ import json
 import mimetypes
 import random
 
+from mediacrush.classy import FlaskView, route
 from mediacrush.files import extension, get_mimetype, delete_file
 from mediacrush.ratelimit import rate_limit_exceeded, rate_limit_update
 from mediacrush.fileutils import normalise_processor
@@ -30,6 +30,7 @@ def fragment(processor):
         return np
 
 def _template_params(f):
+    compression = None
     if f.compression:
         compression = int(float(f.compression) * 100)
     if compression == 100 or f.status != "done":

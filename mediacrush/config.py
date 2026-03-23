@@ -23,7 +23,8 @@ logger.addHandler(sh)
 logging.getLogger("scss").addHandler(sh)
 
 config = ConfigParser()
-config.readfp(open('config.ini'))
+with open("config.ini", encoding="utf-8") as config_file:
+    config.read_file(config_file)
 env = 'config'
 
 _cfg = lambda k: config.get(env, k)

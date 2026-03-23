@@ -3,6 +3,7 @@ from mediacrush.mimeinfo import extension
 from mediacrush.processing.invocation import Invocation
 from mediacrush.config import _cfg
 import os
+import shutil
 
 copy = "cp {0} {1}.{extension}"
 _extension = lambda f: f.rsplit('.', 1)[1].lower()
@@ -24,7 +25,7 @@ class VideoProcessor(Processor):
         if 'interlaced' in self.processor_state:
             print("WARNING: Detected interlacing on " + self.output)
             filter_string = 'yadif,' + filter_string
-        self._execute("ffmpeg -y -i {0} -vcodec libx264 -acodec libfdk_aac -movflags faststart -pix_fmt yuv420p -profile:v baseline -level 3.0 -preset slower -crf 18 -vf " + filter_string + map_string  + " {1}.mp4")
+        self._execute("ffmpeg -y -i {0} -vcodec libx264 -acodec aac -movflags faststart -pix_fmt yuv420p -profile:v baseline -level 3.0 -preset slower -crf 18 -vf " + filter_string + map_string  + " {1}.mp4")
         skip_webm = False
         for s in self.processor_state['streams']:
             if 'info' in s:
@@ -95,7 +96,7 @@ class VideoProcessor(Processor):
                 css_file.write(css)
                 css_file.close()
 
-    def async(self):
+    def async_step(self):
         map_string = ''
         if self.processor_state['has_video']:
             map_string += ' -map 0:v:0'
@@ -111,7 +112,7 @@ class AudioProcessor(Processor):
         self._execute(copy)
         self._execute("ffmpeg -y -i {0} -acodec libmp3lame -q:a 2 -map 0:a:0 {1}.mp3")
 
-    def async(self):
+    def async_step(self):
         self._execute("ffmpeg -y -i {0} -acodec libvorbis -q:a 5 -map 0:a:0 {1}.ogg")
 
 class ImageProcessor(Processor):
@@ -122,8 +123,9 @@ class ImageProcessor(Processor):
         self._execute(copy)
         self._execute("convert {0} {1}.png")
 
-    def async(self):
-        self._execute("optipng -o5 {1}.png")
+    def async_step(self):
+        if shutil.which("optipng"):
+            self._execute("optipng -o5 {1}.png")
 
 # We have some special optimizations for specific filetypes
 # These customized processors follow
@@ -135,15 +137,17 @@ class PNGProcessor(Processor):
     def sync(self):
         self._execute(copy)
 
-    def async(self):
-        self._execute("optipng -o5 {1}.png")
+    def async_step(self):
+        if shutil.which("optipng"):
+            self._execute("optipng -o5 {1}.png")
 
 class JPEGProcessor(Processor):
     time = 5
     outputs = ['jpg']
 
     def sync(self):
-        self._execute("jhead -purejpg {0}")
+        if shutil.which("jhead"):
+            self._execute("jhead -purejpg {0}")
         self._execute("cp {0} {1}.{extension}")
 
 class SVGProcessor(Processor):
@@ -153,7 +157,7 @@ class SVGProcessor(Processor):
     def sync(self):
         self._execute(copy)
 
-    def async(self):
+    def async_step(self):
         self._execute("tidy -asxml -xml --hide-comments 1 --wrap 0 --quiet --write-back 1 {0}")
 
 class XCFProcessor(Processor):
@@ -164,8 +168,9 @@ class XCFProcessor(Processor):
         self._execute(copy)
         self._execute('xcf2png {0} -o {1}.png')
 
-    def async(self):
-        self._execute('optipng -o5 {1}.png')
+    def async_step(self):
+        if shutil.which("optipng"):
+            self._execute('optipng -o5 {1}.png')
 
 class DefaultProcessor(Processor):
     def sync(self):

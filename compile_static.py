@@ -48,19 +48,19 @@ def prepare():
         if extension(f) == "js":
             if inputpath in preprocess:
                 with open(inputpath) as r:
-                    output = r.read().decode("utf-8")
+                    output = r.read()
                     output = output.replace("{{ protocol }}", _cfg("protocol"))
                     output = output.replace("{{ domain }}", _cfg("domain"))
 
                 with open(outputpath, "w") as w:
-                    w.write(output.encode("utf-8"))
+                    w.write(output)
                     w.flush()
             else:
                 copyfile(inputpath, outputpath)
 
         elif extension(f) == "manifest":
             with open(inputpath) as r:
-                manifest = r.read().decode("utf-8").split('\n')
+                manifest = r.read().split('\n')
 
             javascript = ''
             for script in manifest:
@@ -87,7 +87,7 @@ def prepare():
                 javascript = minify(javascript)
 
             with open(os.path.join(path, output), "w") as w:
-                w.write(javascript.encode("utf-8"))
+                w.write(javascript)
                 w.flush()
 
     if os.path.exists(app.static_folder):

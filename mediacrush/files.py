@@ -7,7 +7,7 @@ import requests
 import re
 
 from flask import current_app
-from urlparse import urlparse
+from urllib.parse import urlparse
 
 from mediacrush.config import _cfg
 from mediacrush.paths import file_storage, shard
@@ -37,7 +37,7 @@ class URLFile(object):
 
     def save(self, path):
         bufsize = 1024 * 1024
-        with open(path, "w") as f:
+        with open(path, "wb") as f:
             while True:
                 cpbuffer = self.f.read(bufsize)
                 if cpbuffer:
@@ -50,7 +50,7 @@ class URLFile(object):
 
     def download(self, url):
         r = requests.get(url, stream=True)
-        length = r.headers["content-length"]
+        length = r.headers.get("content-length", "")
         if not length.isdigit() or int(length) > get_maxsize():
             raise FileTooBig("The file was larger than "+_cfg("max_file_size"))
 
@@ -87,7 +87,10 @@ class URLFile(object):
 
 def get_hash(f):
     f.seek(0)
-    return hashlib.md5(f.read()).digest()
+    data = f.read()
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return hashlib.md5(data).digest()
 
 def media_url(f, absolute=True):
     f = shard(f)
@@ -132,12 +135,15 @@ def upload(f, filename):
     h = get_hash(f)
     identifier = to_id(h)
     if "." not in filename:
-        ext = mimetypes.guess_extension(f.content_type)[1:] # This not very scientific, but it works
+        guessed = mimetypes.guess_extension(f.content_type)
+        ext = guessed[1:] if guessed else "bin" # This not very scientific, but it works
     else:
         ext = extension(filename)
 
     filename = "%s.%s" % (identifier, ext)
-    path = tempfile.NamedTemporaryFile(suffix="." + ext).name # Fix for imagemagick's silliness
+    temp = tempfile.NamedTemporaryFile(suffix="." + ext, delete=False)
+    path = temp.name
+    temp.close() # Fix for imagemagick's silliness
 
     if os.path.exists(file_storage(filename)):
         if File.exists(identifier):
@@ -156,6 +162,8 @@ def upload(f, filename):
     file_object.original = filename
     file_object.mimetype = f.content_type
     file_object.ip = secure_ip()
+    file_object.taskid = "pending"
+    file_object.save()
 
     result = process_file.delay(path, identifier, ignore_limit)
     file_object.taskid = result.id
@@ -165,4 +173,10 @@ def upload(f, filename):
     return identifier, 200
 
 
-to_id = lambda h: base64.b64encode(h)[:12].replace('/', '_').replace('+', '-')
+def to_id(h):
+    return (
+        base64.b64encode(h)[:12]
+        .replace(b"/", b"_")
+        .replace(b"+", b"-")
+        .decode("ascii")
+    )

@@ -1,7 +1,7 @@
-from flask.ext.classy import FlaskView, route
-from flaskext.bcrypt import check_password_hash
+from werkzeug.security import check_password_hash
 from flask import request, current_app, redirect
 
+from mediacrush.classy import FlaskView, route
 from mediacrush.decorators import json_output, cors
 from mediacrush.files import media_url, get_mimetype, extension, delete_file, upload, URLFile, FileTooBig
 from mediacrush.database import r, _k

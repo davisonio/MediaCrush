@@ -14,7 +14,8 @@ def json_output(f):
             callback = request.args.get('callback', False)
             jsonification = jsonify(obj)
             if callback:
-                jsonification.data = "%s(%s);\n%s" % (callback, jsonification.data, jsonp_notice) # Alter the response
+                payload = jsonification.get_data(as_text=True)
+                jsonification.set_data("%s(%s);\n%s" % (callback, payload, jsonp_notice))
                 jsonification.mimetype = "text/javascript"
 
             return jsonification
@@ -36,10 +37,14 @@ def cors(f):
         res = f(*args, **kwargs)
         if request.headers.get('x-cors-status', False):
             if isinstance(res, tuple):
-                json_text = res[0].data
+                body = res[0]
                 code = res[1]
+                if hasattr(body, "get_data"):
+                    json_text = body.get_data(as_text=True)
+                else:
+                    json_text = json.dumps(body)
             else:
-                json_text = res.data
+                json_text = res.get_data(as_text=True)
                 code = 200
 
             o = json.loads(json_text)
@@ -50,5 +55,3 @@ def cors(f):
         return res
 
     return wrapper
-
-

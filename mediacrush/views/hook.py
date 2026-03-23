@@ -1,4 +1,4 @@
-from flask.ext.classy import FlaskView, route
+from mediacrush.classy import FlaskView, route
 from flask import abort, request
 import json
 from subprocess import call
@@ -13,10 +13,10 @@ class HookView(FlaskView):
         allow = False
         for ip in _cfg("hook_ips").split(","):
             parts = ip.split("/")
-            range = 32
+            bit_range = 32
             if len(parts) != 1:
-                range = int(parts[1])
-            addr = networkMask(parts[0], range)
+                bit_range = int(parts[1])
+            addr = networkMask(parts[0], bit_range)
             if addressInNetwork(dottedQuadToNum(request.remote_addr), addr):
                 allow = True
         if not allow:

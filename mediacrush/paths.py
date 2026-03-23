@@ -9,7 +9,7 @@ def domain_url(path):
     return "%s://%s/%s" % (_cfg("protocol"), _cfg("domain"), path)
 
 def cdn_url(path):
-    request_domain = request.headers["Host"].strip()
+    request_domain = request.headers.get("Host", _cfg("incoming_domain")).strip()
     path = shard(path)
 
     if request_domain != _cfg("incoming_domain").strip():

@@ -5,12 +5,15 @@ import time
 from .utils import TestMixin
 
 class APITestCase(TestMixin):
+    def _json(self, response):
+        return response.get_json()
+
     def _post(self, url, data, ip='127.0.0.1'):
         return self.client.post(url, data=data, environ_base={'REMOTE_ADDR': ip})
 
     def _upload(self, f, ip='127.0.0.1'):
         return self._post('/api/upload/file', {
-            'file': (open('test_data/%s' % f), f)
+            'file': (open('test_data/%s' % f, 'rb'), f)
         }, ip=ip)
 
     def _create_album(self, files, ip='127.0.0.1'):
@@ -19,7 +22,7 @@ class APITestCase(TestMixin):
     def _wait(self, h, wait_ready=False):
         check = True
         while check:
-            status = json.loads(self.client.get("/api/%s/status" % h).data)['status']
+            status = self._json(self.client.get("/api/%s/status" % h))['status']
 
             if wait_ready:
                 check = status not in ['ready', 'done']
@@ -30,7 +33,7 @@ class APITestCase(TestMixin):
 
 
     def _get_hash(self, f, wait_ready=False):
-        h = json.loads(self._upload(f).data)['hash']
+        h = self._json(self._upload(f))['hash']
 
         self._wait(h, wait_ready)
         return h
@@ -40,7 +43,7 @@ class APITestCase(TestMixin):
             'url': url,
         }, ip='127.0.0.1')
 
-        obj = json.loads(result.data)
+        obj = self._json(result)
         if 'hash' not in obj:
             return obj
 
@@ -51,13 +54,13 @@ class UtilsTestCase(APITestCase):
     def test_jsonp_callbacks(self):
         response = self.client.get('/api/dummy?callback=function123')
 
-        self.assertTrue(response.data.startswith("function123({"))
+        self.assertTrue(response.get_data(as_text=True).startswith("function123({"))
 
     def test_bad_hash(self):
         response = self.client.get('/api/asdfasdfasdf')
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(json.loads(response.data), {u'error': 404})
+        self.assertEqual(self._json(response), {u'error': 404})
 
     def test_cors(self):
         response = self.client.get('/api/asjfglsfdg', headers={
@@ -65,7 +68,7 @@ class UtilsTestCase(APITestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn('x-status', json.loads(response.data))
+        self.assertIn('x-status', self._json(response))
 
 class AlbumTestCase(APITestCase):
     def test_create_album(self):
@@ -76,7 +79,7 @@ class AlbumTestCase(APITestCase):
 
         response = self._create_album(h)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("hash", json.loads(response.data))
+        self.assertIn("hash", self._json(response))
 
     def test_album_content(self):
         h = [
@@ -84,10 +87,10 @@ class AlbumTestCase(APITestCase):
            self._get_hash('cat2.jpg')
         ]
 
-        h = json.loads(self._create_album(h).data)["hash"]
+        h = self._json(self._create_album(h))["hash"]
 
         response = self.client.get("/api/%s" % h)
-        files = json.loads(response.data)['files']
+        files = self._json(response)['files']
         hashes = [f['hash'] for f in files]
 
         self.assertEqual(response.status_code, 200)
@@ -100,13 +103,13 @@ class AlbumTestCase(APITestCase):
            self._get_hash('cat2.jpg')
         ]
 
-        album = json.loads(self._create_album(h).data)["hash"]
+        album = self._json(self._create_album(h))["hash"]
         self.client.delete('/api/%s' % h[0], environ_base={
             'REMOTE_ADDR': '127.0.0.1'
         })
 
         response = self.client.get("/api/%s" % album)
-        files = json.loads(response.data)['files']
+        files = self._json(response)['files']
         hashes = [f['hash'] for f in files]
 
         self.assertEqual(response.status_code, 200)
@@ -118,7 +121,7 @@ class AlbumTestCase(APITestCase):
            self._get_hash('cat.png'),
         ]
 
-        album = json.loads(self._create_album(h).data)["hash"]
+        album = self._json(self._create_album(h))["hash"]
         self.client.delete('/api/%s' % h[0], environ_base={
             'REMOTE_ADDR': '127.0.0.1'
         })
@@ -132,10 +135,10 @@ class AlbumTestCase(APITestCase):
             self._get_hash('cat2.jpg')
         ]
 
-        album = json.loads(self._create_album(h).data)["hash"]
+        album = self._json(self._create_album(h))["hash"]
 
         response = self.client.get("/api/%s" % album)
-        files = json.loads(response.data)['files']
+        files = self._json(response)['files']
         hashes = [f['hash'] for f in files]
 
         self.assertEqual(hashes[0], h[0])
@@ -156,7 +159,7 @@ class AlbumTestCase(APITestCase):
         ]
 
         response = self._create_album(h)
-        h.append(json.loads(response.data)["hash"]) # Add the previous album's hash to the list
+        h.append(self._json(response)["hash"]) # Add the previous album's hash to the list
 
         response = self._create_album(h)
         self.assertEqual(response.status_code, 415)
@@ -174,7 +177,7 @@ class AlbumTestCase(APITestCase):
             self._get_hash('cat2.jpg')
         ]
 
-        album = json.loads(self._create_album(h).data)["hash"]
+        album = self._json(self._create_album(h))["hash"]
         response = self.client.delete('/api/%s' % album, environ_base={
             'REMOTE_ADDR': '127.0.0.1'
         })
@@ -188,7 +191,7 @@ class UploadTestCase(APITestCase):
         response = self._upload('cat.png')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(json.loads(response.data), {u'hash': u'HM-nQeR0oJ7p'})
+        self.assertEqual(self._json(response), {u'hash': u'HM-nQeR0oJ7p'})
 
     def test_upload_twice(self):
         self._upload('cat.png')
@@ -199,7 +202,7 @@ class UploadTestCase(APITestCase):
 
     def test_upload_not_media(self):
         h = self._get_hash("not_media.dat")
-        status = json.loads(self.client.get("/api/%s/status" % h).data)['status']
+        status = self._json(self.client.get("/api/%s/status" % h))['status']
 
         self.assertEqual(status, 'error')
 
@@ -219,7 +222,7 @@ class URLUploadTestCase(APITestCase):
         result_single = self._post("/api/url/info", {'list': urls[0]})
 
         self.assertEqual(result_single.status_code, 200)
-        result_single = json.loads(result_single.data)
+        result_single = self._json(result_single)
 
         self.assertIn(urls[0], result_single)
         self.assertIn('hash', result_single[urls[0]])
@@ -229,7 +232,7 @@ class URLUploadTestCase(APITestCase):
         result_multiple = self._post("/api/url/info", {'list': ','.join(urls)})
 
         self.assertEqual(result_multiple.status_code, 200)
-        result_multiple = json.loads(result_multiple.data)
+        result_multiple = self._json(result_multiple)
 
         for i, url in enumerate(urls[:2]):
             self.assertIn(url, result_multiple)
@@ -247,18 +250,19 @@ class InfoTestCase(APITestCase):
 
         response = self.client.get('/api/info?list=' + ','.join(h))
 
-        self.assertIn(u'3H3zGlUzzwF4', response.data)
-        self.assertIn(u'HM-nQeR0oJ7p', response.data)
+        body = response.get_data(as_text=True)
+        self.assertIn(u'3H3zGlUzzwF4', body)
+        self.assertIn(u'HM-nQeR0oJ7p', body)
 
     def test_exists(self):
         h = self._get_hash('cat.png')
         response = self.client.get('/api/%s/exists' % h)
 
-        self.assertEqual(json.loads(response.data), {u'exists': True})
+        self.assertEqual(self._json(response), {u'exists': True})
 
     def test_exists_bad_hash(self):
         response = self.client.get('/api/gfsdgf/exists')
-        self.assertEqual(json.loads(response.data), {u'exists': False})
+        self.assertEqual(self._json(response), {u'exists': False})
 
 class DeleteTestCase(APITestCase):
     def test_delete(self):
@@ -289,7 +293,7 @@ class FlagsTestCase(APITestCase):
         response = self.client.get('/api/%s/flags' % h)
         self.assertEqual(response.status_code, 200)
 
-        obj = json.loads(response.data)
+        obj = self._json(response)
         self.assertEqual(obj['flags'], {
             u'autoplay': True,
             u'loop': True,
@@ -303,7 +307,7 @@ class FlagsTestCase(APITestCase):
         response = self.client.get('/api/%s/flags' % h)
         self.assertEqual(response.status_code, 200)
 
-        obj = json.loads(response.data)
+        obj = self._json(response)
         self.assertEqual(obj['flags'], {
             u'autoplay': False,
             u'loop': False,
@@ -319,7 +323,7 @@ class FlagsTestCase(APITestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        o = json.loads(response.data)
+        o = self._json(response)
         self.assertEqual(o['flags'][u'autoplay'], False)
 
     def test_change_flags_unauthorised(self):

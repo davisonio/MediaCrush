@@ -21,7 +21,7 @@ def _email_admins(subject, content):
         'to': to,
     }
 
-    return email.messages.send(message=message, async=True)
+    return email.messages.send(message=message, async_=True)
 
 def send_report(text):
     return _email_admins("MediaCrush report", text)

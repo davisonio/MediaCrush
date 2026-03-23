@@ -1,14 +1,13 @@
-from flask import Flask, render_template, request, g, Response, redirect
-from flaskext.bcrypt import Bcrypt
-from flaskext.markdown import Markdown
-
-
-from werkzeug.routing import BaseConverter, ValidationError
-from jinja2 import FileSystemLoader, ChoiceLoader
 import os
-import traceback
-import subprocess
 import random
+import subprocess
+import traceback
+
+import markdown as markdown_lib
+from flask import Flask, render_template, request, g, Response, redirect
+from jinja2 import FileSystemLoader, ChoiceLoader
+from markupsafe import Markup
+from werkzeug.routing import BaseConverter, ValidationError
 
 from mediacrush.views import HookView, APIView, MediaView, DocsView
 from mediacrush.config import _cfg, _cfgi
@@ -21,15 +20,20 @@ from mediacrush.mcmanage.compliments import compliments
 
 app = Flask(__name__)
 app.jinja_env.cache = None
-bcrypt = Bcrypt(app)
-Markdown(app)
+
+
+def render_markdown(content):
+    return Markup(markdown_lib.markdown(content or ""))
+
+
+app.jinja_env.filters["markdown"] = render_markdown
 
 notice_enabled = False
 notice_text = "Uploads are temporarily halted due to high server load."
 
 class ExceptConverter(BaseConverter):
     def __init__(self, url_map, *exclusions):
-        super(BaseConverter, self).__init__()
+        super().__init__(url_map)
         self.exclusions = exclusions
 
     def to_python(self, v):

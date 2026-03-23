@@ -19,8 +19,7 @@ class RedisObject(object):
             if v == "None":
                 v = None
 
-            # If the value is a string, interpet it as UTF-8.
-            if type(v) == str:
+            if isinstance(v, bytes):
                 v = v.decode('utf-8')
 
             setattr(self, k, v)
@@ -31,16 +30,22 @@ class RedisObject(object):
     def __get_vars(self):
         if "__store__" in dir(self):
             d = {}
-            for variable in set(self.__store__ + ['hash']): # Ensure we always store the hash
+            ordered = list(self.__store__)
+            if "hash" not in ordered:
+                ordered.append("hash")
+            for variable in ordered:
                 d[variable] = getattr(self, variable)
 
             return d
 
-        names = filter(lambda x: not x[0].startswith("_"), inspect.getmembers(self))
-        names = filter(lambda x: not (inspect.isfunction(x[1]) or inspect.ismethod(x[1])), names)
+        names = [item for item in inspect.getmembers(self) if not item[0].startswith("_")]
+        names = [
+            item for item in names
+            if not (inspect.isfunction(item[1]) or inspect.ismethod(item[1]))
+        ]
 
         if "__exclude__" in dir(self):
-            names = filter(lambda x: x[0] not in self.__exclude__, names)
+            names = [item for item in names if item[0] not in self.__exclude__]
 
         return dict(names)
 
@@ -94,11 +99,10 @@ class RedisObject(object):
         return instances
 
     def save(self):
-        key = _k(self.hash)
         obj = self.__get_vars()
         del obj['hash']
 
-        r.hmset(self.__get_key() , obj)
+        r.hset(self.__get_key(), mapping=obj)
         r.sadd(_k(self.__class__.__name__.lower()), self.hash) # Add to type-set
 
     def delete(self):
@@ -106,7 +110,7 @@ class RedisObject(object):
         r.delete(self.__get_key())
 
 class File(RedisObject):
-    __store__ = ['original', 'mimetype', 'compression', 'reports', 'ip', 'taskid', 'processor', 'configvector', 'metadata', 'title', 'description', 'text_locked']
+    __store__ = ['original', 'mimetype', 'compression', 'reports', 'ip', 'taskid', 'configvector', 'processor', 'metadata', 'title', 'description', 'text_locked']
 
     original = None
     mimetype = None
@@ -115,6 +119,7 @@ class File(RedisObject):
     ip = None
     taskid = None
     _processor = None
+    _configvector = 0
     metadata = None
     flags = None
     title = None
@@ -133,15 +138,18 @@ class File(RedisObject):
     def status(self):
         if self.taskid == 'done':
             return 'done'
+        if not self.taskid:
+            return 'pending'
 
         result = app.AsyncResult(self.taskid)
+        tb = result.traceback or ""
 
         if result.status == 'FAILURE':
-            if 'ProcessingException' in result.traceback:
+            if 'ProcessingException' in tb:
                 return 'error'
-            if 'TimeoutException' in result.traceback:
+            if 'TimeoutException' in tb:
                 return 'timeout'
-            if 'UnrecognisedFormatException' in result.traceback:
+            if 'UnrecognisedFormatException' in tb:
                 return 'unrecognised'
 
             return 'internal_error'
@@ -209,11 +217,11 @@ class Album(RedisObject):
                 files.append(v)
 
         if len(deleted):
-            new_items = items
+            new_items = [item for item in items if item not in deleted]
             if len(new_items) == 0:
                 self.delete()
             else:
-                self.items = items
+                self.items = new_items
                 self.save()
 
         return files

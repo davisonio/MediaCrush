@@ -38,5 +38,5 @@ class Processor(object):
     def sync(self):
         pass
 
-    def async(self):
+    def async_step(self):
         pass
